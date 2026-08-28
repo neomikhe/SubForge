@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { checkMediaFile, type MediaRejection } from '../core/media-file';
-import type { Segment } from '../core/types';
 import type {
   TranscriptionLanguage,
   WhisperBackend,
@@ -8,6 +7,7 @@ import type {
   WhisperRequest,
   WhisperResponse,
 } from '../core/whisper-protocol';
+import { useEditorStore } from '../store/editor-store';
 import { decodeToMono16k } from './decode-audio';
 
 export type TranscriptionPhase =
@@ -19,7 +19,6 @@ export type TranscriptionState = {
   completedSlices: number;
   totalSlices: number;
   backend: WhisperBackend | null;
-  segments: Segment[];
   elapsedMs: number | null;
   error: string | null;
 };
@@ -40,7 +39,6 @@ const INITIAL_STATE: TranscriptionState = {
   completedSlices: 0,
   totalSlices: 0,
   backend: null,
-  segments: [],
   elapsedMs: null,
   error: null,
 };
@@ -57,11 +55,7 @@ const applyResponse = (
     case 'transcribing':
       return { ...state, phase: 'transcribing', totalSlices: response.totalSlices };
     case 'slice-done':
-      return {
-        ...state,
-        completedSlices: response.completedSlices,
-        segments: [...state.segments, ...response.segments],
-      };
+      return { ...state, completedSlices: response.completedSlices };
     case 'result':
       return { ...state, phase: 'done', elapsedMs: response.elapsedMs };
     case 'error':
@@ -92,7 +86,11 @@ export const useTranscriber = (): {
       type: 'module',
     });
     worker.addEventListener('message', (event: MessageEvent<WhisperResponse>) => {
-      dispatch({ type: 'worker', response: event.data });
+      const response = event.data;
+      if (response.type === 'slice-done') {
+        useEditorStore.getState().appendSegments(response.segments);
+      }
+      dispatch({ type: 'worker', response });
     });
     worker.addEventListener('error', () => {
       dispatch({ type: 'fail', message: 'El motor de transcripción no pudo iniciarse.' });
@@ -117,6 +115,8 @@ export const useTranscriber = (): {
       }
 
       dispatch({ type: 'decode' });
+      useEditorStore.getState().resetSegments([]);
+
       try {
         const { samples, durationS } = await decodeToMono16k(file);
         const request: WhisperRequest = { type: 'transcribe', samples, durationS, model, language };

@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { formatDuration } from '../core/time';
+import { useSegments } from '../store/editor-store';
 import type { TranscriptionPhase, TranscriptionState } from '../lib/use-transcriber';
 
 type Props = {
@@ -35,6 +36,7 @@ const progressOf = (state: TranscriptionState): Progress | null => {
 };
 
 export const TranscriptionStatus = ({ state }: Props): JSX.Element => {
+  const segments = useSegments();
   const progress = progressOf(state);
 
   return (
@@ -55,7 +57,7 @@ export const TranscriptionStatus = ({ state }: Props): JSX.Element => {
 
       {state.elapsedMs !== null && (
         <p className="muted">
-          {state.segments.length.toString()} segmentos en {formatDuration(state.elapsedMs)}
+          {segments.length.toString()} segmentos en {formatDuration(state.elapsedMs)}
         </p>
       )}
     </section>
