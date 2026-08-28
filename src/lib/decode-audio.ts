@@ -1,4 +1,4 @@
-export const TARGET_SAMPLE_RATE = 16_000;
+import { TARGET_SAMPLE_RATE } from '../core/audio-slicing';
 
 export type DecodedAudio = {
   samples: Float32Array;

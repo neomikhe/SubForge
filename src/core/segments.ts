@@ -34,3 +34,29 @@ export const findOverlaps = (segments: Segment[]): Segment[] =>
     const next = segments[index + 1];
     return next !== undefined && next.start < segment.end;
   });
+
+const midpointOf = (segment: Segment): number => (segment.start + segment.end) / 2;
+
+export const shiftSegments = (segments: Segment[], offsetS: number): Segment[] =>
+  segments.map((segment) => ({
+    ...segment,
+    start: segment.start + offsetS,
+    end: segment.end + offsetS,
+  }));
+
+export const appendSlice = (existing: Segment[], incoming: Segment[]): Segment[] => {
+  const lastEnd = existing.at(-1)?.end ?? Number.NEGATIVE_INFINITY;
+  const fresh: Segment[] = [];
+
+  for (const segment of incoming) {
+    if (midpointOf(segment) < lastEnd) continue;
+
+    fresh.push({
+      ...segment,
+      id: `segment-${(existing.length + fresh.length + 1).toString()}`,
+      start: Math.max(segment.start, lastEnd),
+    });
+  }
+
+  return [...existing, ...fresh];
+};

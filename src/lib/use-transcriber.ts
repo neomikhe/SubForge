@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { checkMediaFile, type MediaRejection } from '../core/media-file';
 import type { Segment } from '../core/types';
 import type {
   TranscriptionLanguage,
@@ -15,6 +16,8 @@ export type TranscriptionPhase =
 export type TranscriptionState = {
   phase: TranscriptionPhase;
   modelProgress: number;
+  completedSlices: number;
+  totalSlices: number;
   backend: WhisperBackend | null;
   segments: Segment[];
   elapsedMs: number | null;
@@ -26,9 +29,16 @@ type Action =
   | { type: 'fail'; message: string }
   | { type: 'worker'; response: WhisperResponse };
 
+const REJECTION_MESSAGE: Record<MediaRejection, string> = {
+  empty: 'Ese archivo está vacío.',
+  'unsupported-format': 'Formato no soportado. Prueba con MP4, MOV, WebM, MP3, WAV o M4A.',
+};
+
 const INITIAL_STATE: TranscriptionState = {
   phase: 'idle',
   modelProgress: 0,
+  completedSlices: 0,
+  totalSlices: 0,
   backend: null,
   segments: [],
   elapsedMs: null,
@@ -43,16 +53,17 @@ const applyResponse = (
     case 'model-progress':
       return { ...state, phase: 'loading-model', modelProgress: response.progress };
     case 'model-ready':
-      return { ...state, backend: response.backend };
+      return { ...state, backend: response.backend, modelProgress: 1 };
     case 'transcribing':
-      return { ...state, phase: 'transcribing', modelProgress: 1 };
-    case 'result':
+      return { ...state, phase: 'transcribing', totalSlices: response.totalSlices };
+    case 'slice-done':
       return {
         ...state,
-        phase: 'done',
-        segments: response.segments,
-        elapsedMs: response.elapsedMs,
+        completedSlices: response.completedSlices,
+        segments: [...state.segments, ...response.segments],
       };
+    case 'result':
+      return { ...state, phase: 'done', elapsedMs: response.elapsedMs };
     case 'error':
       return { ...state, phase: 'error', error: response.message };
   }
@@ -98,6 +109,12 @@ export const useTranscriber = (): {
     async (file: File, model: WhisperModelId, language: TranscriptionLanguage): Promise<void> => {
       const worker = workerRef.current;
       if (!worker) return;
+
+      const check = checkMediaFile(file);
+      if (!check.accepted) {
+        dispatch({ type: 'fail', message: REJECTION_MESSAGE[check.reason] });
+        return;
+      }
 
       dispatch({ type: 'decode' });
       try {

@@ -3,6 +3,7 @@ import type { Segment } from './types';
 export const WHISPER_MODELS = {
   tiny: 'onnx-community/whisper-tiny',
   base: 'onnx-community/whisper-base',
+  small: 'onnx-community/whisper-small',
 } as const;
 
 export type WhisperModelId = keyof typeof WHISPER_MODELS;
@@ -20,6 +21,7 @@ export type WhisperRequest = {
 export type WhisperResponse =
   | { type: 'model-progress'; progress: number }
   | { type: 'model-ready'; backend: WhisperBackend }
-  | { type: 'transcribing' }
-  | { type: 'result'; segments: Segment[]; elapsedMs: number }
+  | { type: 'transcribing'; totalSlices: number }
+  | { type: 'slice-done'; completedSlices: number; segments: Segment[] }
+  | { type: 'result'; elapsedMs: number }
   | { type: 'error'; message: string };

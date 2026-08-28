@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { findOverlaps, toSegments, type TranscriptionChunk } from './segments';
+import {
+  appendSlice,
+  findOverlaps,
+  shiftSegments,
+  toSegments,
+  type TranscriptionChunk,
+} from './segments';
 
 const chunk = (start: number, end: number | null, text: string): TranscriptionChunk => ({
   timestamp: [start, end],
@@ -69,5 +75,90 @@ describe('findOverlaps', () => {
     const clean = toSegments([chunk(0, 2, 'uno'), chunk(2, 4, 'dos')], 4);
 
     expect(findOverlaps(clean)).toHaveLength(0);
+  });
+});
+
+describe('shiftSegments', () => {
+  it('desplaza inicio y fin por el offset de la porción', () => {
+    const shifted = shiftSegments(toSegments([chunk(0, 2, 'uno')], 2), 298);
+
+    expect(shifted[0]?.start).toBe(298);
+    expect(shifted[0]?.end).toBe(300);
+  });
+
+  it('no altera el texto ni el id', () => {
+    const original = toSegments([chunk(0, 2, 'texto')], 2);
+    const shifted = shiftSegments(original, 10);
+
+    expect(shifted[0]?.text).toBe('texto');
+    expect(shifted[0]?.id).toBe(original[0]?.id);
+  });
+});
+
+describe('appendSlice', () => {
+  it('acepta todos los segmentos cuando no hay nada previo', () => {
+    const merged = appendSlice([], toSegments([chunk(0, 2, 'uno'), chunk(2, 4, 'dos')], 4));
+
+    expect(merged).toHaveLength(2);
+    expect(merged.map((segment) => segment.id)).toEqual(['segment-1', 'segment-2']);
+  });
+
+  it('descarta los segmentos duplicados de la zona de solape', () => {
+    const existing = toSegments([chunk(0, 10, 'previo')], 10);
+    const incoming = toSegments([chunk(8, 10, 'previo'), chunk(10, 14, 'nuevo')], 14);
+    const merged = appendSlice(existing, incoming);
+
+    expect(merged).toHaveLength(2);
+    expect(merged[1]?.text).toBe('nuevo');
+  });
+
+  it('conserva un segmento que cruza el límite si su centro es posterior', () => {
+    const existing = toSegments([chunk(0, 10, 'previo')], 10);
+    const incoming = toSegments([chunk(9, 13, 'a caballo')], 13);
+
+    expect(appendSlice(existing, incoming)).toHaveLength(2);
+  });
+
+  it('continúa la numeración sin tocar los ids existentes', () => {
+    const existing = toSegments([chunk(0, 4, 'uno'), chunk(4, 8, 'dos')], 8);
+    const merged = appendSlice(existing, toSegments([chunk(8, 12, 'tres')], 12));
+
+    expect(merged.map((segment) => segment.id)).toEqual(['segment-1', 'segment-2', 'segment-3']);
+  });
+
+  it('no rompe cuando la porción no aporta nada nuevo', () => {
+    const existing = toSegments([chunk(0, 10, 'previo')], 10);
+
+    expect(appendSlice(existing, [])).toEqual(existing);
+  });
+});
+
+describe('appendSlice · unión sin solapes', () => {
+  const previous = toSegments([chunk(0, 10, 'previo')], 10);
+
+  it('recorta el inicio del segmento que cruza el límite', () => {
+    const merged = appendSlice(previous, toSegments([chunk(9, 13, 'a caballo')], 13));
+
+    expect(merged[1]?.start).toBe(10);
+    expect(merged[1]?.end).toBe(13);
+  });
+
+  it('no deja ningún solape tras unir dos porciones', () => {
+    const incoming = toSegments([chunk(9, 13, 'a caballo'), chunk(13, 16, 'siguiente')], 16);
+
+    expect(findOverlaps(appendSlice(previous, incoming))).toHaveLength(0);
+  });
+
+  it('mantiene la lista ordenada por inicio', () => {
+    const merged = appendSlice(previous, toSegments([chunk(9, 13, 'a caballo')], 13));
+    const starts = merged.map((segment) => segment.start);
+
+    expect(starts).toEqual([...starts].sort((left, right) => left - right));
+  });
+
+  it('no toca los segmentos que empiezan después del límite', () => {
+    const merged = appendSlice(previous, toSegments([chunk(12, 15, 'lejano')], 15));
+
+    expect(merged[1]?.start).toBe(12);
   });
 });

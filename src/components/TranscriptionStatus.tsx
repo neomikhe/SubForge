@@ -6,6 +6,8 @@ type Props = {
   state: TranscriptionState;
 };
 
+type Progress = { value: number; label: string };
+
 const PHASE_LABEL: Record<TranscriptionPhase, string> = {
   idle: 'Elige un archivo para empezar',
   decoding: 'Decodificando el audio…',
@@ -17,25 +19,45 @@ const PHASE_LABEL: Record<TranscriptionPhase, string> = {
 
 const BACKEND_LABEL = { webgpu: 'WebGPU', wasm: 'WASM' } as const;
 
-export const TranscriptionStatus = ({ state }: Props): JSX.Element => (
-  <section className="panel status" aria-live="polite">
-    <div className="status-head">
-      <strong>{PHASE_LABEL[state.phase]}</strong>
-      {state.backend && <span className="badge">{BACKEND_LABEL[state.backend]}</span>}
-    </div>
+const asPercent = (value: number): string => `${Math.round(value * 100).toString()} %`;
 
-    {state.phase === 'loading-model' && (
-      <progress max={1} value={state.modelProgress}>
-        {Math.round(state.modelProgress * 100)}%
-      </progress>
-    )}
+const progressOf = (state: TranscriptionState): Progress | null => {
+  if (state.phase === 'loading-model') {
+    return { value: state.modelProgress, label: asPercent(state.modelProgress) };
+  }
+  if (state.phase === 'transcribing' && state.totalSlices > 0) {
+    const value = state.completedSlices / state.totalSlices;
+    const done = state.completedSlices.toString();
+    const total = state.totalSlices.toString();
+    return { value, label: `${done} de ${total} · ${asPercent(value)}` };
+  }
+  return null;
+};
 
-    {state.error !== null && <p className="error">{state.error}</p>}
+export const TranscriptionStatus = ({ state }: Props): JSX.Element => {
+  const progress = progressOf(state);
 
-    {state.elapsedMs !== null && (
-      <p className="muted">
-        {state.segments.length} segmentos en {formatDuration(state.elapsedMs)}
-      </p>
-    )}
-  </section>
-);
+  return (
+    <section className="panel status" aria-live="polite">
+      <div className="status-head">
+        <strong>{PHASE_LABEL[state.phase]}</strong>
+        {state.backend && <span className="badge">{BACKEND_LABEL[state.backend]}</span>}
+      </div>
+
+      {progress && (
+        <div className="progress-row">
+          <progress max={1} value={progress.value} aria-label={PHASE_LABEL[state.phase]} />
+          <span className="muted">{progress.label}</span>
+        </div>
+      )}
+
+      {state.error !== null && <p className="error">{state.error}</p>}
+
+      {state.elapsedMs !== null && (
+        <p className="muted">
+          {state.segments.length.toString()} segmentos en {formatDuration(state.elapsedMs)}
+        </p>
+      )}
+    </section>
+  );
+};
