@@ -3,11 +3,14 @@ import { EditorToolbar } from './components/EditorToolbar';
 import { FindReplacePanel } from './components/FindReplacePanel';
 import { MediaDropZone } from './components/MediaDropZone';
 import { MediaPlayer } from './components/MediaPlayer';
+import { Onboarding } from './components/Onboarding';
 import { RecentProjects } from './components/RecentProjects';
 import { SegmentList } from './components/SegmentList';
+import { SubtitleActions } from './components/SubtitleActions';
 import { TranscriptionForm } from './components/TranscriptionForm';
 import { TranscriptionStatus } from './components/TranscriptionStatus';
 import { createProject } from './core/project';
+import type { Segment } from './core/types';
 import type { TranscriptionLanguage, WhisperModelId } from './core/whisper-protocol';
 import { useAutosave } from './lib/use-autosave';
 import { useKeyboardShortcuts } from './lib/use-keyboard-shortcuts';
@@ -74,6 +77,22 @@ export const App = (): JSX.Element => {
     void transcribe(file, model, language);
   };
 
+  const importSubtitles = (imported: Segment[], fileName: string): void => {
+    const editor = useEditorStore.getState();
+    if (!editor.project) {
+      editor.startProject(
+        createProject({
+          id: crypto.randomUUID(),
+          mediaName: fileName,
+          language,
+          model,
+          now: Date.now(),
+        }),
+      );
+    }
+    useEditorStore.getState().replaceSegments(imported);
+  };
+
   const startOver = (): void => {
     useEditorStore.getState().closeProject();
     setMediaUrl(null);
@@ -99,6 +118,7 @@ export const App = (): JSX.Element => {
         )}
       </header>
 
+      {project === null && <Onboarding />}
       {project === null && <RecentProjects />}
 
       <TranscriptionForm
@@ -115,6 +135,7 @@ export const App = (): JSX.Element => {
 
       <TranscriptionStatus state={state} onCancel={cancel} />
       <EditorToolbar />
+      <SubtitleActions onImport={importSubtitles} />
       <FindReplacePanel />
       <SegmentList onSeek={seekTo} onSplit={splitAtPlayhead} />
     </main>

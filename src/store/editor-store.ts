@@ -23,6 +23,7 @@ type EditorStore = {
   openProject: (project: Project) => void;
   closeProject: () => void;
   appendSegments: (segments: Segment[]) => void;
+  replaceSegments: (segments: Segment[]) => void;
   setActiveSegment: (id: string | null) => void;
   selectSegment: (id: string | null) => void;
   editText: (id: string, text: string) => void;
@@ -80,6 +81,10 @@ export const useEditorStore = create<EditorStore>()((set) => {
       set((state) => ({
         history: { ...state.history, present: [...state.history.present, ...segments] },
       }));
+    },
+
+    replaceSegments: (segments) => {
+      apply(() => segments);
     },
 
     setActiveSegment: (id) => {
