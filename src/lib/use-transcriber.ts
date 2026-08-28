@@ -115,7 +115,6 @@ export const useTranscriber = (): {
       }
 
       dispatch({ type: 'decode' });
-      useEditorStore.getState().resetSegments([]);
 
       try {
         const { samples, durationS } = await decodeToMono16k(file);

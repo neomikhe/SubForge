@@ -1,5 +1,7 @@
 import { create } from 'zustand';
+import { replaceAll, type SearchOptions } from '../core/find-replace';
 import { canRedo, canUndo, commit, createHistory, redo, undo, type History } from '../core/history';
+import type { Project } from '../core/project';
 import {
   mergeWithNext,
   shiftSegment,
@@ -14,9 +16,12 @@ type SegmentOperation = (segments: Segment[]) => Segment[];
 
 type EditorStore = {
   history: History<Segment[]>;
+  project: Project | null;
   activeSegmentId: string | null;
   selectedSegmentId: string | null;
-  resetSegments: (segments: Segment[]) => void;
+  startProject: (project: Project) => void;
+  openProject: (project: Project) => void;
+  closeProject: () => void;
   appendSegments: (segments: Segment[]) => void;
   setActiveSegment: (id: string | null) => void;
   selectSegment: (id: string | null) => void;
@@ -25,6 +30,7 @@ type EditorStore = {
   nudge: (id: string, deltaS: number) => void;
   split: (id: string, timeS: number) => void;
   merge: (id: string) => void;
+  replaceEverywhere: (query: string, replacement: string, options: SearchOptions) => void;
   undo: () => void;
   redo: () => void;
 };
@@ -38,13 +44,36 @@ export const useEditorStore = create<EditorStore>()((set) => {
     });
   };
 
+  const load = (project: Project, segments: Segment[]): void => {
+    set({
+      project,
+      history: createHistory(segments),
+      activeSegmentId: null,
+      selectedSegmentId: null,
+    });
+  };
+
   return {
     history: createHistory<Segment[]>([]),
+    project: null,
     activeSegmentId: null,
     selectedSegmentId: null,
 
-    resetSegments: (segments) => {
-      set({ history: createHistory(segments), activeSegmentId: null, selectedSegmentId: null });
+    startProject: (project) => {
+      load(project, []);
+    },
+
+    openProject: (project) => {
+      load(project, project.segments);
+    },
+
+    closeProject: () => {
+      set({
+        project: null,
+        history: createHistory<Segment[]>([]),
+        activeSegmentId: null,
+        selectedSegmentId: null,
+      });
     },
 
     appendSegments: (segments) => {
@@ -79,6 +108,10 @@ export const useEditorStore = create<EditorStore>()((set) => {
 
     merge: (id) => {
       apply((segments) => mergeWithNext(segments, id));
+    },
+
+    replaceEverywhere: (query, replacement, options) => {
+      apply((segments) => replaceAll(segments, query, replacement, options));
     },
 
     undo: () => {

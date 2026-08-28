@@ -35,9 +35,11 @@ const progressOf = (state: TranscriptionState): Progress | null => {
   return null;
 };
 
-export const TranscriptionStatus = ({ state }: Props): JSX.Element => {
+export const TranscriptionStatus = ({ state }: Props): JSX.Element | null => {
   const segments = useSegments();
   const progress = progressOf(state);
+
+  if (state.phase === 'idle' && segments.length > 0) return null;
 
   return (
     <section className="panel status" aria-live="polite">

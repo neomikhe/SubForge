@@ -40,7 +40,9 @@ export const SegmentList = ({ onSeek, onSplit }: Props): JSX.Element | null => {
   virtualizerRef.current = virtualizer;
 
   useEffect(() => {
-    if (activeIndex >= 0) virtualizerRef.current.scrollToIndex(activeIndex, { align: 'center' });
+    if (activeIndex < 0) return;
+    if (viewportRef.current?.contains(document.activeElement)) return;
+    virtualizerRef.current.scrollToIndex(activeIndex, { align: 'center' });
   }, [activeIndex]);
 
   if (segments.length === 0) return null;

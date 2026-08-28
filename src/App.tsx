@@ -1,24 +1,40 @@
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { EditorToolbar } from './components/EditorToolbar';
+import { FindReplacePanel } from './components/FindReplacePanel';
 import { MediaDropZone } from './components/MediaDropZone';
 import { MediaPlayer } from './components/MediaPlayer';
+import { RecentProjects } from './components/RecentProjects';
 import { SegmentList } from './components/SegmentList';
 import { TranscriptionForm } from './components/TranscriptionForm';
 import { TranscriptionStatus } from './components/TranscriptionStatus';
+import { createProject } from './core/project';
 import type { TranscriptionLanguage, WhisperModelId } from './core/whisper-protocol';
+import { useAutosave } from './lib/use-autosave';
 import { useKeyboardShortcuts } from './lib/use-keyboard-shortcuts';
 import { useTranscriber } from './lib/use-transcriber';
-import { useEditorStore } from './store/editor-store';
+import { useEditorStore, useSegments } from './store/editor-store';
 
 const BUSY_PHASES = new Set(['decoding', 'loading-model', 'transcribing']);
 
+const AUTOSAVE_LABEL = {
+  idle: '',
+  saving: 'Guardando…',
+  saved: 'Guardado en este dispositivo',
+  error: 'No se pudo guardar el proyecto',
+} as const;
+
 export const App = (): JSX.Element => {
   const { state, transcribe } = useTranscriber();
+  const segments = useSegments();
+  const project = useEditorStore((editor) => editor.project);
+  const autosave = useAutosave();
   const [model, setModel] = useState<WhisperModelId>('tiny');
   const [language, setLanguage] = useState<TranscriptionLanguage>('spanish');
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+
   const isBusy = BUSY_PHASES.has(state.phase);
+  const needsMedia = project !== null && segments.length > 0 && mediaUrl === null;
 
   useKeyboardShortcuts(videoRef);
 
@@ -31,8 +47,7 @@ export const App = (): JSX.Element => {
 
   const seekTo = (timeS: number): void => {
     const video = videoRef.current;
-    if (!video) return;
-    video.currentTime = timeS;
+    if (video) video.currentTime = timeS;
   };
 
   const splitAtPlayhead = (id: string): void => {
@@ -40,19 +55,51 @@ export const App = (): JSX.Element => {
     if (video) useEditorStore.getState().split(id, video.currentTime);
   };
 
-  const startTranscription = (file: File): void => {
+  const handleFile = (file: File): void => {
+    if (needsMedia) {
+      setMediaUrl(URL.createObjectURL(file));
+      return;
+    }
+
+    useEditorStore.getState().startProject(
+      createProject({
+        id: crypto.randomUUID(),
+        mediaName: file.name,
+        language,
+        model,
+        now: Date.now(),
+      }),
+    );
     setMediaUrl(URL.createObjectURL(file));
     void transcribe(file, model, language);
+  };
+
+  const startOver = (): void => {
+    useEditorStore.getState().closeProject();
+    setMediaUrl(null);
   };
 
   return (
     <main className="app">
       <header className="hero">
-        <h1>SubForge</h1>
-        <p>
-          Transcribe audio y video en tu propio dispositivo. Ningún archivo sale de tu navegador.
-        </p>
+        <div>
+          <h1>SubForge</h1>
+          <p>
+            Transcribe audio y video en tu propio dispositivo. Ningún archivo sale de tu navegador.
+          </p>
+        </div>
+        {project !== null && (
+          <div className="hero-project">
+            <strong>{project.name}</strong>
+            <span className="muted">{AUTOSAVE_LABEL[autosave]}</span>
+            <button type="button" onClick={startOver} disabled={isBusy}>
+              Nuevo proyecto
+            </button>
+          </div>
+        )}
       </header>
+
+      {project === null && <RecentProjects />}
 
       <TranscriptionForm
         model={model}
@@ -62,12 +109,13 @@ export const App = (): JSX.Element => {
         onLanguageChange={setLanguage}
       />
 
-      <MediaDropZone disabled={isBusy} onSelect={startTranscription} />
+      <MediaDropZone disabled={isBusy} needsMedia={needsMedia} onSelect={handleFile} />
 
       {mediaUrl !== null && <MediaPlayer mediaUrl={mediaUrl} videoRef={videoRef} />}
 
       <TranscriptionStatus state={state} />
       <EditorToolbar />
+      <FindReplacePanel />
       <SegmentList onSeek={seekTo} onSplit={splitAtPlayhead} />
     </main>
   );
