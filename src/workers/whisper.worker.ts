@@ -1,4 +1,9 @@
-import { env, pipeline, type ProgressInfo } from '@huggingface/transformers';
+import {
+  env,
+  InterruptableStoppingCriteria,
+  pipeline,
+  type ProgressInfo,
+} from '@huggingface/transformers';
 import {
   planAudioSlices,
   SLICE_DURATION_S,
@@ -12,6 +17,7 @@ import {
   WHISPER_MODELS,
   type WhisperBackend,
   type WhisperModelId,
+  type TranscribeRequest,
   type WhisperRequest,
   type WhisperResponse,
 } from '../core/whisper-protocol';
@@ -34,6 +40,8 @@ env.allowLocalModels = false;
 const CHUNK_DURATION_S = 30;
 const STRIDE_DURATION_S = 5;
 const DTYPE_BY_BACKEND = { webgpu: 'fp32', wasm: 'q8' } as const;
+
+const stopper = new InterruptableStoppingCriteria();
 
 const detectBackend = (): WhisperBackend => ('gpu' in navigator ? 'webgpu' : 'wasm');
 
@@ -66,7 +74,7 @@ const ensureTranscriber = async (model: WhisperModelId): Promise<Transcriber> =>
 
 const transcribeSlice = async (
   transcriber: Transcriber,
-  request: WhisperRequest,
+  request: TranscribeRequest,
   slice: AudioSlice,
 ): Promise<Segment[]> => {
   const samples = request.samples.subarray(slice.sampleStart, slice.sampleEnd);
@@ -75,6 +83,7 @@ const transcribeSlice = async (
     chunk_length_s: CHUNK_DURATION_S,
     stride_length_s: STRIDE_DURATION_S,
     language: request.language,
+    stopping_criteria: stopper,
   });
 
   const chunks: TranscriptionChunk[] = output.chunks ?? [];
@@ -84,7 +93,8 @@ const transcribeSlice = async (
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : 'Fallo desconocido en el motor de transcripción.';
 
-const runTranscription = async (request: WhisperRequest): Promise<void> => {
+const runTranscription = async (request: TranscribeRequest): Promise<void> => {
+  stopper.reset();
   const transcriber = await ensureTranscriber(request.model);
   const slices = planAudioSlices(
     request.samples.length,
@@ -98,7 +108,13 @@ const runTranscription = async (request: WhisperRequest): Promise<void> => {
   let accumulated: Segment[] = [];
 
   for (const slice of slices) {
-    const merged = appendSlice(accumulated, await transcribeSlice(transcriber, request, slice));
+    const produced = await transcribeSlice(transcriber, request, slice);
+    if (stopper.interrupted) {
+      scope.postMessage({ type: 'cancelled' });
+      return;
+    }
+
+    const merged = appendSlice(accumulated, produced);
     scope.postMessage({
       type: 'slice-done',
       completedSlices: slice.index + 1,
@@ -111,7 +127,13 @@ const runTranscription = async (request: WhisperRequest): Promise<void> => {
 };
 
 scope.addEventListener('message', (event) => {
-  runTranscription(event.data).catch((error: unknown) => {
+  const request = event.data;
+  if (request.type === 'cancel') {
+    stopper.interrupt();
+    return;
+  }
+
+  runTranscription(request).catch((error: unknown) => {
     scope.postMessage({ type: 'error', message: describeError(error) });
   });
 });

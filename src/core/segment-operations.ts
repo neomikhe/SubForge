@@ -14,11 +14,23 @@ export const nextSegmentId = (segments: Segment[]): string => {
   return `segment-${(highest + 1).toString()}`;
 };
 
+const isSameContent = (left: Segment, right: Segment): boolean =>
+  left.start === right.start && left.end === right.end && left.text === right.text;
+
 const replaceById = (
   segments: Segment[],
   id: string,
   update: (segment: Segment) => Segment,
-): Segment[] => segments.map((segment) => (segment.id === id ? update(segment) : segment));
+): Segment[] => {
+  const index = segments.findIndex((segment) => segment.id === id);
+  const target = segments[index];
+  if (!target) return segments;
+
+  const updated = update(target);
+  if (isSameContent(target, updated)) return segments;
+
+  return segments.map((segment, position) => (position === index ? updated : segment));
+};
 
 export const updateSegmentText = (segments: Segment[], id: string, text: string): Segment[] =>
   replaceById(segments, id, (segment) => ({ ...segment, text }));

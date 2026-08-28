@@ -24,7 +24,7 @@ const AUTOSAVE_LABEL = {
 } as const;
 
 export const App = (): JSX.Element => {
-  const { state, transcribe } = useTranscriber();
+  const { state, transcribe, cancel } = useTranscriber();
   const segments = useSegments();
   const project = useEditorStore((editor) => editor.project);
   const autosave = useAutosave();
@@ -113,7 +113,7 @@ export const App = (): JSX.Element => {
 
       {mediaUrl !== null && <MediaPlayer mediaUrl={mediaUrl} videoRef={videoRef} />}
 
-      <TranscriptionStatus state={state} />
+      <TranscriptionStatus state={state} onCancel={cancel} />
       <EditorToolbar />
       <FindReplacePanel />
       <SegmentList onSeek={seekTo} onSplit={splitAtPlayhead} />

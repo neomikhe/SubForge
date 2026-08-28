@@ -5,6 +5,7 @@ import type { TranscriptionPhase, TranscriptionState } from '../lib/use-transcri
 
 type Props = {
   state: TranscriptionState;
+  onCancel: () => void;
 };
 
 type Progress = { value: number; label: string };
@@ -15,6 +16,7 @@ const PHASE_LABEL: Record<TranscriptionPhase, string> = {
   'loading-model': 'Descargando el modelo…',
   transcribing: 'Transcribiendo en tu dispositivo…',
   done: 'Transcripción terminada',
+  cancelled: 'Transcripción cancelada',
   error: 'Algo ha fallado',
 };
 
@@ -35,7 +37,7 @@ const progressOf = (state: TranscriptionState): Progress | null => {
   return null;
 };
 
-export const TranscriptionStatus = ({ state }: Props): JSX.Element | null => {
+export const TranscriptionStatus = ({ state, onCancel }: Props): JSX.Element | null => {
   const segments = useSegments();
   const progress = progressOf(state);
 
@@ -45,7 +47,14 @@ export const TranscriptionStatus = ({ state }: Props): JSX.Element | null => {
     <section className="panel status" aria-live="polite">
       <div className="status-head">
         <strong>{PHASE_LABEL[state.phase]}</strong>
-        {state.backend && <span className="badge">{BACKEND_LABEL[state.backend]}</span>}
+        <div className="status-aside">
+          {state.phase === 'transcribing' && (
+            <button type="button" onClick={onCancel}>
+              Cancelar
+            </button>
+          )}
+          {state.backend && <span className="badge">{BACKEND_LABEL[state.backend]}</span>}
+        </div>
       </div>
 
       {progress && (

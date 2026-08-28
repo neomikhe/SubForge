@@ -11,7 +11,7 @@ import { useEditorStore } from '../store/editor-store';
 import { decodeToMono16k } from './decode-audio';
 
 export type TranscriptionPhase =
-  'idle' | 'decoding' | 'loading-model' | 'transcribing' | 'done' | 'error';
+  'idle' | 'decoding' | 'loading-model' | 'transcribing' | 'done' | 'cancelled' | 'error';
 
 export type TranscriptionState = {
   phase: TranscriptionPhase;
@@ -58,6 +58,8 @@ const applyResponse = (
       return { ...state, completedSlices: response.completedSlices };
     case 'result':
       return { ...state, phase: 'done', elapsedMs: response.elapsedMs };
+    case 'cancelled':
+      return { ...state, phase: 'cancelled' };
     case 'error':
       return { ...state, phase: 'error', error: response.message };
   }
@@ -77,6 +79,7 @@ const reduce = (state: TranscriptionState, action: Action): TranscriptionState =
 export const useTranscriber = (): {
   state: TranscriptionState;
   transcribe: (file: File, model: WhisperModelId, language: TranscriptionLanguage) => Promise<void>;
+  cancel: () => void;
 } => {
   const [state, dispatch] = useReducer(reduce, INITIAL_STATE);
   const workerRef = useRef<Worker | null>(null);
@@ -130,5 +133,10 @@ export const useTranscriber = (): {
     [],
   );
 
-  return { state, transcribe };
+  const cancel = useCallback((): void => {
+    const request: WhisperRequest = { type: 'cancel' };
+    workerRef.current?.postMessage(request);
+  }, []);
+
+  return { state, transcribe, cancel };
 };
